@@ -87,7 +87,8 @@ public class NordraceGame : MonoBehaviour
         if (brake > 0f) speed = Mathf.MoveTowards(speed, 0f, deceleration * dt);
         // Gravel and grass strongly resist the car; exiting the road does not preserve racing speed.
 
-        float turnRate = Mathf.Lerp(65f, 20f, Mathf.Clamp01(speed / (250f / 3.6f)));
+        // Lower yaw rate makes each digital key press gentler; at speed, the steering gets progressively less effective.
+        float turnRate = Mathf.Lerp(28f, 6f, Mathf.Clamp01(speed / (250f / 3.6f)));
         headingYaw += steer * turnRate * dt;
         car.transform.rotation = Quaternion.Euler(0f, headingYaw, 0f);
         car.transform.position += car.transform.forward * (speed * dt);
