@@ -16,6 +16,7 @@ public class NordraceGame : MonoBehaviour
     float routeDistance, lateralOffset;
     float speed, elapsed, best = -1;
     bool timerStarted;
+    int completedLaps;
     GameObject car, cameraRig;
     Material roadMat;
     GUIStyle title, body, button, field, hud;
@@ -73,11 +74,25 @@ public class NordraceGame : MonoBehaviour
         lateralOffset = Mathf.Clamp(lateralOffset + steer * Mathf.Lerp(5f, 2.2f, speed / 78f) * dt, -5f, 5f);
         car.transform.position=SampleTrack(routeDistance) + side * lateralOffset + Vector3.up*.15f;
         car.transform.rotation=Quaternion.LookRotation(tangent,Vector3.up)*Quaternion.Euler(0,steer*5,0);
-        float startAt=Mathf.Max(0,trackLength-300f);
-        if(!timerStarted && routeDistance >= startAt) timerStarted=true;
-        if(timerStarted) elapsed += dt;
+        int lapIndex = Mathf.FloorToInt(routeDistance / trackLength);
+        if (!timerStarted && lapIndex >= 1)
+        {
+            // Mért kör indul a célvonal első átlépésekor, a 300 m-es kigyorsítás után.
+            timerStarted = true;
+            completedLaps = lapIndex;
+            elapsed = 0f;
+        }
+        else if (timerStarted)
+        {
+            if (lapIndex > completedLaps)
+            {
+                if (best < 0f || elapsed < best) best = elapsed;
+                completedLaps = lapIndex;
+                elapsed = 0f;
+            }
+            else elapsed += dt;
+        }
         Vector3 cp=car.transform.position-car.transform.forward*8+Vector3.up*4.2f; cameraRig.transform.position=Vector3.Lerp(cameraRig.transform.position,cp,dt*5);cameraRig.transform.rotation=Quaternion.Slerp(cameraRig.transform.rotation,Quaternion.LookRotation(car.transform.position+Vector3.up-cameraRig.transform.position),dt*5);
-        if(routeDistance >= trackLength && timerStarted){state=State.Finished;if(best<0||elapsed<best)best=elapsed;}
     }
     int FindSegment(float distance)
     {
@@ -103,8 +118,8 @@ public class NordraceGame : MonoBehaviour
     }
 
     void OnGUI(){if(title==null){title=new GUIStyle(GUI.skin.label){fontSize=42,fontStyle=FontStyle.Bold,normal={textColor=Color.white}};body=new GUIStyle(GUI.skin.label){fontSize=18,normal={textColor=new Color(.78f,.83f,.85f)}};button=new GUIStyle(GUI.skin.button){fontSize=19,fontStyle=FontStyle.Bold};field=new GUIStyle(GUI.skin.textField){fontSize=22};hud=new GUIStyle(GUI.skin.label){fontSize=24,fontStyle=FontStyle.Bold,normal={textColor=Color.white}};}
-        if(state==State.Profile){GUI.Box(new Rect(0,0,Screen.width,Screen.height),"");GUI.Label(new Rect(70,60,500,70),"NORDRACE",title);GUI.Label(new Rect(74,135,600,36),"Nürburgring Nordschleife · időfutam",body);GUI.Label(new Rect(74,235,240,32),"Versenyző neve",body);playerName=GUI.TextField(new Rect(74,273,350,48),playerName,field);GUI.Label(new Rect(74,344,650,80),"Q gyorsítás     A fékezés\nN balra       M jobbra",body);if(GUI.Button(new Rect(74,450,250,58),"PÁLYÁRA ÁLL",button)&&!string.IsNullOrWhiteSpace(playerName)){state=State.Racing;routeDistance=Mathf.Max(0,cumulative[track.count]-300f);segment=FindSegment(routeDistance);lateralOffset=0;speed=0;elapsed=0;timerStarted=false;car.transform.position=SampleTrack(routeDistance);}GUI.Label(new Rect(74,550,700,35),"20,75 km · 73 kanyar · fiktív NORDRACE szponzoráció",body);}
-        else {GUI.Box(new Rect(20,20,320,118),"");GUI.Label(new Rect(38,32,300,35),playerName+"  ·  NR-01",body);GUI.Label(new Rect(38,68,290,42),timerStarted?TimeText(elapsed):"KÉSZÜLJ!",hud);GUI.Label(new Rect(Screen.width-220,30,200,45),$"{speed*3.6f:000} km/h",hud);if(state==State.Finished){GUI.Box(new Rect(Screen.width/2-210,Screen.height/2-100,420,200),"");GUI.Label(new Rect(Screen.width/2-160,Screen.height/2-75,340,40),"CÉLBA ÉRTÉL!",title);GUI.Label(new Rect(Screen.width/2-150,Screen.height/2-20,300,40),"Idő: "+TimeText(elapsed),body);if(GUI.Button(new Rect(Screen.width/2-90,Screen.height/2+40,180,45),"ÚJRA",button)){elapsed=0;timerStarted=false;routeDistance=Mathf.Max(0,cumulative[track.count]-300f);segment=FindSegment(routeDistance);lateralOffset=0;speed=0;state=State.Racing;car.transform.position=SampleTrack(routeDistance);}}}
+        if(state==State.Profile){GUI.Box(new Rect(0,0,Screen.width,Screen.height),"");GUI.Label(new Rect(70,60,500,70),"NORDRACE",title);GUI.Label(new Rect(74,135,600,36),"Nürburgring Nordschleife · időfutam",body);GUI.Label(new Rect(74,235,240,32),"Versenyző neve",body);playerName=GUI.TextField(new Rect(74,273,350,48),playerName,field);GUI.Label(new Rect(74,344,650,80),"Q gyorsítás     A fékezés\nN balra       M jobbra",body);if(GUI.Button(new Rect(74,450,250,58),"PÁLYÁRA ÁLL",button)&&!string.IsNullOrWhiteSpace(playerName)){state=State.Racing;routeDistance=Mathf.Max(0,cumulative[track.count]-300f);segment=FindSegment(routeDistance);lateralOffset=0;speed=0;elapsed=0;timerStarted=false;completedLaps=0;car.transform.position=SampleTrack(routeDistance);}GUI.Label(new Rect(74,550,700,35),"20,75 km · 73 kanyar · fiktív NORDRACE szponzoráció",body);}
+        else {GUI.Box(new Rect(20,20,320,118),"");GUI.Label(new Rect(38,32,300,35),playerName+"  ·  NR-01",body);GUI.Label(new Rect(38,68,290,42),timerStarted?"KÖR "+completedLaps+"  "+TimeText(elapsed):"KIGYORSÍTÁS",hud);if(best>=0)GUI.Label(new Rect(38,103,290,30),"Legjobb: "+TimeText(best),body);GUI.Label(new Rect(Screen.width-220,30,200,45),$"{speed*3.6f:000} km/h",hud);if(state==State.Finished){GUI.Box(new Rect(Screen.width/2-210,Screen.height/2-100,420,200),"");GUI.Label(new Rect(Screen.width/2-160,Screen.height/2-75,340,40),"CÉLBA ÉRTÉL!",title);GUI.Label(new Rect(Screen.width/2-150,Screen.height/2-20,300,40),"Idő: "+TimeText(elapsed),body);if(GUI.Button(new Rect(Screen.width/2-90,Screen.height/2+40,180,45),"ÚJRA",button)){elapsed=0;timerStarted=false;completedLaps=0;routeDistance=Mathf.Max(0,cumulative[track.count]-300f);segment=FindSegment(routeDistance);lateralOffset=0;speed=0;state=State.Racing;car.transform.position=SampleTrack(routeDistance);}}}
     }
     string TimeText(float t){int min=(int)(t/60);return $"{min:00}:{t%60:00.000}";}
 }
