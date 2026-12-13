@@ -13,6 +13,7 @@ public class NordraceGame : MonoBehaviour
     Vector3[] centers;
     float[] cumulative;
     int segment;
+    float routeDistance, lateralOffset;
     float speed, elapsed, best = -1;
     bool timerStarted;
     GameObject car, cameraRig;
@@ -62,18 +63,48 @@ public class NordraceGame : MonoBehaviour
         if(state!=State.Racing||track==null)return;
         var keyboard = Keyboard.current;
         float throttle=keyboard != null && keyboard.qKey.isPressed?1:0, brake=keyboard != null && keyboard.aKey.isPressed?1:0, steer=(keyboard != null && keyboard.mKey.isPressed?1:0)-(keyboard != null && keyboard.nKey.isPressed?1:0);
-        speed=Mathf.Clamp(speed+throttle*27*Time.deltaTime-brake*42*Time.deltaTime-1.8f*Time.deltaTime,0,78);
-        float turn=steer*Mathf.Lerp(18,7,speed/78)*Time.deltaTime; segment=(segment+Mathf.RoundToInt(turn*2)+track.count)%track.count;
-        float travel=speed*Time.deltaTime; float pos=cumulative[segment]+travel; while(pos>=cumulative[segment+1] && segment<track.count-1)segment++;
+        float dt = Time.deltaTime;
+        speed=Mathf.Clamp(speed+throttle*27*dt-brake*42*dt-1.8f*dt,0,78);
+        routeDistance += speed * dt;
+        float trackLength = cumulative[track.count];
+        segment = FindSegment(routeDistance);
         Vector3 tangent=(centers[(segment+1)%track.count]-centers[segment]).normalized;
-        car.transform.position=centers[segment]+Vector3.up*.15f; car.transform.rotation=Quaternion.LookRotation(tangent,Vector3.up)*Quaternion.Euler(0,steer*8,0);
-        float startAt=Mathf.Max(0,cumulative[track.count]-300); if(!timerStarted && cumulative[segment]>=startAt)timerStarted=true; if(timerStarted)elapsed+=Time.deltaTime;
-        Vector3 cp=car.transform.position-car.transform.forward*8+Vector3.up*4.2f; cameraRig.transform.position=Vector3.Lerp(cameraRig.transform.position,cp,Time.deltaTime*5);cameraRig.transform.rotation=Quaternion.Slerp(cameraRig.transform.rotation,Quaternion.LookRotation(car.transform.position+Vector3.up-cameraRig.transform.position),Time.deltaTime*5);
-        if(segment<3 && timerStarted && elapsed>5){state=State.Finished;if(best<0||elapsed<best)best=elapsed;}
+        Vector3 side = Vector3.Cross(tangent, Vector3.up).normalized;
+        lateralOffset = Mathf.Clamp(lateralOffset + steer * Mathf.Lerp(5f, 2.2f, speed / 78f) * dt, -5f, 5f);
+        car.transform.position=SampleTrack(routeDistance) + side * lateralOffset + Vector3.up*.15f;
+        car.transform.rotation=Quaternion.LookRotation(tangent,Vector3.up)*Quaternion.Euler(0,steer*5,0);
+        float startAt=Mathf.Max(0,trackLength-300f);
+        if(!timerStarted && routeDistance >= startAt) timerStarted=true;
+        if(timerStarted) elapsed += dt;
+        Vector3 cp=car.transform.position-car.transform.forward*8+Vector3.up*4.2f; cameraRig.transform.position=Vector3.Lerp(cameraRig.transform.position,cp,dt*5);cameraRig.transform.rotation=Quaternion.Slerp(cameraRig.transform.rotation,Quaternion.LookRotation(car.transform.position+Vector3.up-cameraRig.transform.position),dt*5);
+        if(routeDistance >= trackLength && timerStarted){state=State.Finished;if(best<0||elapsed<best)best=elapsed;}
     }
+    int FindSegment(float distance)
+    {
+        float length = cumulative[track.count];
+        float d = Mathf.Repeat(distance, length);
+        int low = 0, high = track.count;
+        while (high - low > 1)
+        {
+            int mid = (low + high) / 2;
+            if (cumulative[mid] <= d) low = mid; else high = mid;
+        }
+        return Mathf.Min(low, track.count - 1);
+    }
+
+    Vector3 SampleTrack(float distance)
+    {
+        float length = cumulative[track.count];
+        float d = Mathf.Repeat(distance, length);
+        int i = FindSegment(d), next = (i + 1) % track.count;
+        float span = cumulative[i + 1] - cumulative[i];
+        float t = span > 0.001f ? (d - cumulative[i]) / span : 0f;
+        return Vector3.Lerp(centers[i], centers[next], t);
+    }
+
     void OnGUI(){if(title==null){title=new GUIStyle(GUI.skin.label){fontSize=42,fontStyle=FontStyle.Bold,normal={textColor=Color.white}};body=new GUIStyle(GUI.skin.label){fontSize=18,normal={textColor=new Color(.78f,.83f,.85f)}};button=new GUIStyle(GUI.skin.button){fontSize=19,fontStyle=FontStyle.Bold};field=new GUIStyle(GUI.skin.textField){fontSize=22};hud=new GUIStyle(GUI.skin.label){fontSize=24,fontStyle=FontStyle.Bold,normal={textColor=Color.white}};}
-        if(state==State.Profile){GUI.Box(new Rect(0,0,Screen.width,Screen.height),"");GUI.Label(new Rect(70,60,500,70),"NORDRACE",title);GUI.Label(new Rect(74,135,600,36),"Nürburgring Nordschleife · időfutam",body);GUI.Label(new Rect(74,235,240,32),"Versenyző neve",body);playerName=GUI.TextField(new Rect(74,273,350,48),playerName,field);GUI.Label(new Rect(74,344,650,80),"Q gyorsítás     A fékezés\nN balra       M jobbra",body);if(GUI.Button(new Rect(74,450,250,58),"PÁLYÁRA ÁLL",button)&&!string.IsNullOrWhiteSpace(playerName)){state=State.Racing;segment=Mathf.Max(0,track.count-60);car.transform.position=centers[segment];}GUI.Label(new Rect(74,550,700,35),"20,75 km · 73 kanyar · fiktív NORDRACE szponzoráció",body);}
-        else {GUI.Box(new Rect(20,20,320,118),"");GUI.Label(new Rect(38,32,300,35),playerName+"  ·  NR-01",body);GUI.Label(new Rect(38,68,290,42),timerStarted?TimeText(elapsed):"KÉSZÜLJ!",hud);GUI.Label(new Rect(Screen.width-220,30,200,45),$"{speed*3.6f:000} km/h",hud);if(state==State.Finished){GUI.Box(new Rect(Screen.width/2-210,Screen.height/2-100,420,200),"");GUI.Label(new Rect(Screen.width/2-160,Screen.height/2-75,340,40),"CÉLBA ÉRTÉL!",title);GUI.Label(new Rect(Screen.width/2-150,Screen.height/2-20,300,40),"Idő: "+TimeText(elapsed),body);if(GUI.Button(new Rect(Screen.width/2-90,Screen.height/2+40,180,45),"ÚJRA",button)){elapsed=0;timerStarted=false;segment=Mathf.Max(0,track.count-60);speed=0;state=State.Racing;}}}
+        if(state==State.Profile){GUI.Box(new Rect(0,0,Screen.width,Screen.height),"");GUI.Label(new Rect(70,60,500,70),"NORDRACE",title);GUI.Label(new Rect(74,135,600,36),"Nürburgring Nordschleife · időfutam",body);GUI.Label(new Rect(74,235,240,32),"Versenyző neve",body);playerName=GUI.TextField(new Rect(74,273,350,48),playerName,field);GUI.Label(new Rect(74,344,650,80),"Q gyorsítás     A fékezés\nN balra       M jobbra",body);if(GUI.Button(new Rect(74,450,250,58),"PÁLYÁRA ÁLL",button)&&!string.IsNullOrWhiteSpace(playerName)){state=State.Racing;routeDistance=Mathf.Max(0,cumulative[track.count]-300f);segment=FindSegment(routeDistance);lateralOffset=0;speed=0;elapsed=0;timerStarted=false;car.transform.position=SampleTrack(routeDistance);}GUI.Label(new Rect(74,550,700,35),"20,75 km · 73 kanyar · fiktív NORDRACE szponzoráció",body);}
+        else {GUI.Box(new Rect(20,20,320,118),"");GUI.Label(new Rect(38,32,300,35),playerName+"  ·  NR-01",body);GUI.Label(new Rect(38,68,290,42),timerStarted?TimeText(elapsed):"KÉSZÜLJ!",hud);GUI.Label(new Rect(Screen.width-220,30,200,45),$"{speed*3.6f:000} km/h",hud);if(state==State.Finished){GUI.Box(new Rect(Screen.width/2-210,Screen.height/2-100,420,200),"");GUI.Label(new Rect(Screen.width/2-160,Screen.height/2-75,340,40),"CÉLBA ÉRTÉL!",title);GUI.Label(new Rect(Screen.width/2-150,Screen.height/2-20,300,40),"Idő: "+TimeText(elapsed),body);if(GUI.Button(new Rect(Screen.width/2-90,Screen.height/2+40,180,45),"ÚJRA",button)){elapsed=0;timerStarted=false;routeDistance=Mathf.Max(0,cumulative[track.count]-300f);segment=FindSegment(routeDistance);lateralOffset=0;speed=0;state=State.Racing;car.transform.position=SampleTrack(routeDistance);}}}
     }
     string TimeText(float t){int min=(int)(t/60);return $"{min:00}:{t%60:00.000}";}
 }
