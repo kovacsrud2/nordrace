@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Nordschleife;
 
 /// <summary>Önálló, játékba belépve elinduló Nordrace játékmenet.</summary>
@@ -59,7 +60,8 @@ public class NordraceGame : MonoBehaviour
     void Update()
     {
         if(state!=State.Racing||track==null)return;
-        float throttle=Input.GetKey(KeyCode.Q)?1:0, brake=Input.GetKey(KeyCode.A)?1:0, steer=(Input.GetKey(KeyCode.M)?1:0)-(Input.GetKey(KeyCode.N)?1:0);
+        var keyboard = Keyboard.current;
+        float throttle=keyboard != null && keyboard.qKey.isPressed?1:0, brake=keyboard != null && keyboard.aKey.isPressed?1:0, steer=(keyboard != null && keyboard.mKey.isPressed?1:0)-(keyboard != null && keyboard.nKey.isPressed?1:0);
         speed=Mathf.Clamp(speed+throttle*27*Time.deltaTime-brake*42*Time.deltaTime-1.8f*Time.deltaTime,0,78);
         float turn=steer*Mathf.Lerp(18,7,speed/78)*Time.deltaTime; segment=(segment+Mathf.RoundToInt(turn*2)+track.count)%track.count;
         float travel=speed*Time.deltaTime; float pos=cumulative[segment]+travel; while(pos>=cumulative[segment+1] && segment<track.count-1)segment++;
